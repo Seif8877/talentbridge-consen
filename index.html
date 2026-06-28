@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TalentBridge - Parent Consent</title>
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body { font-family:-apple-system,sans-serif; background:#0B0F1A; color:#EDF1FB; min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px; }
+    .card { background:#141927; border-radius:20px; padding:40px 28px; max-width:480px; width:100%; text-align:center; border:1px solid #1C2A3E; }
+    .emoji { font-size:52px; margin-bottom:16px; }
+    h1 { font-size:22px; font-weight:800; margin-bottom:10px; }
+    .sub { color:#7B8FA8; font-size:14px; line-height:1.7; margin-bottom:28px; }
+    .btn { display:block; width:100%; padding:16px; border-radius:14px; font-size:16px; font-weight:700; cursor:pointer; border:none; margin-bottom:12px; }
+    .approve { background:#00E676; color:#0B0F1A; }
+    .reject { background:rgba(255,69,96,0.08); color:#FF4560; border:1.5px solid rgba(255,69,96,0.35); }
+    .approve:hover { background:#00c960; }
+    .hidden { display:none; }
+    .green { color:#00E676; }
+    .red { color:#FF4560; }
+    .small { font-size:12px; color:#3D5068; margin-top:20px; }
+  </style>
+</head>
+<body>
+
+<div class="card" id="loading">
+  <div class="emoji">⏳</div>
+  <h1>Loading...</h1>
+</div>
+
+<div class="card hidden" id="choiceCard">
+  <div class="emoji">⚽</div>
+  <h1>TalentBridge</h1>
+  <p class="sub">
+    Your child has registered on <strong>TalentBridge</strong>, a safe football scouting platform for players aged 10–18.<br><br>
+    All scouts are verified with government ID and academy credentials before they can contact any player.
+  </p>
+  <button class="btn approve" onclick="respond('approved')">✅ APPROVE — Activate my child's account</button>
+  <button class="btn reject" onclick="respond('rejected')">❌ REJECT — Do not activate</button>
+  <p class="small">This link is unique to your child's account and can only be used once.</p>
+</div>
+
+<div class="card hidden" id="doneCard">
+  <div class="emoji" id="doneEmoji"></div>
+  <h1 id="doneTitle"></h1>
+  <p class="sub" id="doneMsg"></p>
+</div>
+
+<div class="card hidden" id="errorCard">
+  <div class="emoji">⚠️</div>
+  <h1>Invalid Link</h1>
+  <p class="sub">This link is invalid or has already been used. Please ask your child to resend the consent email.</p>
+</div>
+
+<script>
+  const DB = 'https://talentbridge-47fcc-default-rtdb.firebaseio.com';
+  const params = new URLSearchParams(window.location.search);
+  const token = params.get('token');
+
+  function show(id) {
+    ['loading','choiceCard','doneCard','errorCard'].forEach(i => {
+      document.getElementById(i).classList.add('hidden');
+    });
+    document.getElementById(id).classList.remove('hidden');
+  }
+
+  async function respond(status) {
+    try {
+      const res = await fetch(`${DB}/consents/${token}.json`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status, decidedAt: Date.now() })
+      });
+      if (res.ok) {
+        document.getElementById('doneEmoji').textContent = status === 'approved' ? '✅' : '🚫';
+        document.getElementById('doneTitle').textContent = status === 'approved' ? 'Account Approved!' : 'Account Rejected';
+        document.getElementById('doneTitle').className = status === 'approved' ? 'green' : 'red';
+        document.getElementById('doneMsg').textContent = status === 'approved'
+          ? 'Your child\'s TalentBridge account has been activated. They can now be discovered by verified professional scouts.'
+          : 'You have rejected the account. Your child\'s account will not be activated. They can apply again with your consent.';
+        show('doneCard');
+      } else {
+        show('errorCard');
+      }
+    } catch (e) {
+      show('errorCard');
+    }
+  }
+
+  window.onload = async () => {
+    if (!token) { show('errorCard'); return; }
+    try {
+      const res = await fetch(`${DB}/consents/${token}.json`);
+      const data = await res.json();
+      if (!data) { show('errorCard'); return; }
+      if (data.status === 'approved' || data.status === 'rejected') {
+        await respond(data.status); // show already decided state
+        return;
+      }
+      show('choiceCard');
+    } catch (e) {
+      show('errorCard');
+    }
+  };
+</script>
+</body>
+</html>
